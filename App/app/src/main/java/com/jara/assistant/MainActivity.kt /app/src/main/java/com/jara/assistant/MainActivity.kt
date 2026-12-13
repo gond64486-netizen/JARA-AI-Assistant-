@@ -159,3 +159,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+// handleVoiceCommand के अंदर when ब्लॉक में ये केस जोड़ें:
+lower.contains("काटो") || lower.contains("कट") || lower.contains("end call") || lower.contains("hang up") -> {
+    statusText = "कॉल कट करने की कोशिश कर रहा हूँ..."
+    endActiveCall()
+}
+
+lower.contains("वीडियो") || lower.contains("video") -> {
+    val digits = lower.filter { it.isDigit() }
+    if (digits.isNotEmpty()) {
+        statusText = "$digits पर वीडियो कॉल शुरू कर रहा हूँ..."
+        startVideoCall(digits)
+    } else {
+        statusText = "कृपया वीडियो कॉल के लिए नंबर बोलें"
+    }
+}
