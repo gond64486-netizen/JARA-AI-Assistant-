@@ -205,3 +205,22 @@ private fun startVideoCall(number: String) {
     }
     startActivity(intent)
 }
+lower.contains("नया") || lower.contains("add") || lower.contains("सेव") || lower.contains("save") -> {
+    val digits = lower.filter { it.isDigit() }
+    if (digits.isNotEmpty()) {
+        statusText = "नया नंबर जोड़ने के लिए कॉन्टैक्ट खोल रहा हूँ: $digits"
+        addNewContact(number = digits)
+    } else {
+        statusText = "नया कॉन्टैक्ट जोड़ने की स्क्रीन खोल रहा हूँ..."
+        addNewContact(number = "")
+    }
+}
+private fun addNewContact(number: String) {
+    val intent = Intent(android.content.Intent.ACTION_INSERT).apply {
+        type = android.provider.ContactsContract.RawContacts.CONTENT_TYPE
+        if (number.isNotEmpty()) {
+            putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, number)
+        }
+    }
+    startActivity(intent)
+}
