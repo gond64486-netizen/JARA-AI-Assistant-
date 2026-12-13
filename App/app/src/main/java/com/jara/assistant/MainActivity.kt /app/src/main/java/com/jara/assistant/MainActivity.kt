@@ -5,33 +5,40 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.speech.RecognizerIntent
+import android.telecom.TelecomManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import java.util.Locale
 
+data class ChatMessage(val id: Int, val sender: String, val text: String, val isUser: Boolean)
+
 class MainActivity : ComponentActivity() {
 
-    private var statusText by mutableStateOf("JARA AI Ready - बटन दबाएं या बोलें")
-    private var lastCommand by mutableStateOf("")
+    private var statusText by mutableStateOf("JARA AI तैयार है")
+    private val messages = mutableStateListOf<ChatMessage>()
+    private var messageIdCounter = 0
 
     private val speechLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -40,10 +47,10 @@ class MainActivity : ComponentActivity() {
             val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             val spokenText = matches?.firstOrNull()?.trim().orEmpty()
             if (spokenText.isNotEmpty()) {
-                lastCommand = spokenText
+                addMessage(spokenText, isUser = true)
                 handleVoiceCommand(spokenText)
             } else {
-                statusText = "आवाज़ साफ़ नहीं आई, फिर कोशिश करें"
+                statusText = "आवाज़ समझ नहीं आई"
             }
         }
     }
@@ -51,176 +58,200 @@ class MainActivity : ComponentActivity() {
     private val callPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            statusText = "कॉल अनुमति मिल गई, अब कॉल कमांड बोलें"
-        } else {
-            statusText = "कॉल अनुमति नहीं मिली (डायलर खुलेगा)"
-        }
+        statusText = if (granted) "अनुमति मिल गई" else "अनुमति नहीं मिली"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        addMessage("नमस्ते, मैं ज़ारा हूँ। बताइए मैं आपकी क्या मदद करूँ?", isUser = false)
+        
         setContent {
             MaterialTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        if (lastCommand.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "कमांड: $lastCommand",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(onClick = { startVoiceListening() }) {
-                            Text("वॉयस कमांड सुनें")
-                        }
-                    }
-                }
+                JaraAssistantScreen(
+                    statusText = statusText,
+                    messages = messages,
+                    onMicClick = { startVoiceListening() },
+                    onQuickCommand = { cmd -> handleVoiceCommand(cmd) }
+                )
             }
         }
     }
 
-    private fun startVoiceListening() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+    private fun addMessage(text: String, isUser: Boolean) {
+        messages.add(
+            ChatMessage(
+                id = messageIdCounter++,
+                sender = if (isUser) "आप" else "ZARA",
+                text = text,
+                isUser = isUser
             )
+        )
+    }
+
+    private fun startVoiceListening() {
+        statusText = "सुन रही हूँ..."
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "JARA AI से बोलें...")
         }
-        speechLauncher.launch(intent)
+        try {
+            speechLauncher.launch(intent)
+        } catch (_: Exception) {
+            statusText = "डिवाइस पर वॉयस सपोर्ट नहीं है"
+        }
     }
 
     private fun handleVoiceCommand(command: String) {
         val lower = command.lowercase(Locale.getDefault())
 
         when {
-            lower.contains("youtube") || lower.contains("गाना") || lower.contains("song") -> {
-                val query = lower
-                    .replace("youtube", "")
-                    .replace("पर", "")
-                    .replace("गाना", "")
-                    .replace("चलाओ", "")
-                    .replace("प्ले", "")
-                    .trim()
-                val searchQuery = if (query.isEmpty()) "trending songs" else query
-                statusText = "YouTube खोल रहा हूँ: $searchQuery"
-                openYouTubeSearch(searchQuery)
+            lower.contains("kaटो") || lower.contains("कट") || lower.contains("end") -> {
+                statusText = "कॉल कट कर रही हूँ"
+                addMessage("ठीक है, कॉल काट रही हूँ।", isUser = false)
+                endActiveCall()
             }
-
-            lower.contains("call") || lower.contains("कॉल") || lower.contains("फोन") -> {
+            lower.contains("video వీడియో") || lower.contains("video") -> {
                 val digits = lower.filter { it.isDigit() }
-                if (digits.isNotEmpty()) {
-                    statusText = "नंबर पर कॉल कर रहा हूँ: $digits"
-                    makePhoneCall(digits)
-                } else {
-                    statusText = "कृपया कॉल करने के लिए नंबर बोलें"
-                }
+                statusText = "वीडियो कॉल शुरू हो रहा है"
+                addMessage("वीडियो कॉल लगा रही हूँ: $digits", isUser = false)
+                startVideoCall(digits)
             }
-
+            lower.contains("new") || lower.contains("नया") || lower.contains("save") || lower.contains("सेव") -> {
+                val digits = lower.filter { it.isDigit() }
+                statusText = "नया कॉन्टैक्ट खोल रही हूँ"
+                addMessage("कॉन्टैक्ट में जोड़ रही हूँ...", isUser = false)
+                addNewContact(digits)
+            }
+            lower.contains("youtube") || lower.contains("गाना") || lower.contains("song") -> {
+                val query = lower.replace("youtube", "").replace("गाना", "").trim()
+                statusText = "यूट्यूब पर चला रही हूँ"
+                addMessage("यूट्यूब पर $query चला रही हूँ।", isUser = false)
+                openYouTubeSearch(query)
+            }
+            lower.contains("call") || lower.contains("कॉल") -> {
+                val digits = lower.filter { it.isDigit() }
+                statusText = "कॉल लगा रही हूँ"
+                addMessage("कॉल लग रहा है: $digits", isUser = false)
+                makePhoneCall(digits)
+            }
             else -> {
-                statusText = "यह कमांड अभी समर्थित नहीं है: $command"
+                statusText = "कमांड समझ नहीं आई"
+                addMessage("माफ़ कीजिएगा, मैं यह नहीं कर सकती।", isUser = false)
             }
         }
     }
 
     private fun openYouTubeSearch(query: String) {
         val uri = Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(query)}")
-        val intent = Intent(Intent.ACTION_VIEW, uri)
-        startActivity(intent)
+        startActivity(Intent(Intent.ACTION_VIEW, uri))
     }
 
     private fun makePhoneCall(number: String) {
-        val hasPermission = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.CALL_PHONE
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (hasPermission) {
-            val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$number"))
-            startActivity(intent)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")))
         } else {
             callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
-            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
-            startActivity(dialIntent)
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
         }
     }
-}
-// handleVoiceCommand के अंदर when ब्लॉक में ये केस जोड़ें:
-lower.contains("काटो") || lower.contains("कट") || lower.contains("end call") || lower.contains("hang up") -> {
-    statusText = "कॉल कट करने की कोशिश कर रहा हूँ..."
-    endActiveCall()
-}
 
-lower.contains("वीडियो") || lower.contains("video") -> {
-    val digits = lower.filter { it.isDigit() }
-    if (digits.isNotEmpty()) {
-        statusText = "$digits पर वीडियो कॉल शुरू कर रहा हूँ..."
-        startVideoCall(digits)
-    } else {
-        statusText = "कृपया वीडियो कॉल के लिए नंबर बोलें"
-    }
-}
-private fun endActiveCall() {
-    val hasPermission = ContextCompat.checkSelfPermission(
-        this,
-        Manifest.permission.ANSWER_PHONE_CALLS
-    ) == PackageManager.PERMISSION_GRANTED
-
-    if (!hasPermission) {
-        callPermissionLauncher.launch(Manifest.permission.ANSWER_PHONE_CALLS)
-        statusText = "कॉल कट करने के लिए अनुमति दें"
-        return
+    private fun endActiveCall() {
+        val telecomManager = getSystemService(TELECOM_SERVICE) as? TelecomManager
+        try {
+            telecomManager?.endCall()
+        } catch (_: SecurityException) {}
     }
 
-    try {
-        val telecomManager = getSystemService(TELECOM_SERVICE) as? android.telecom.TelecomManager
-        val ended = telecomManager?.endCall() ?: false
-        statusText = if (ended) {
-            "कॉल कट कर दी गई"
-        } else {
-            "इस डिवाइस या Android वर्ज़न पर कॉल कट नहीं हो सकी"
+    private fun startVideoCall(number: String) {
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
+            putExtra("android.telecom.extra.START_CALL_WITH_VIDEO_STATE", 3)
         }
-    } catch (e: SecurityException) {
-        statusText = "सुरक्षा अनुमति के कारण कॉल कट नहीं हो सकी"
+        startActivity(intent)
+    }
+
+    private fun addNewContact(number: String) {
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            type = ContactsContract.RawContacts.CONTENT_TYPE
+            if (number.isNotEmpty()) putExtra(ContactsContract.Intents.Insert.PHONE, number)
+        }
+        startActivity(intent)
     }
 }
 
-private fun startVideoCall(number: String) {
-    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
-        putExtra("android.telecom.extra.START_CALL_WITH_VIDEO_STATE", 3) // 3 = BIDIRECTIONAL video
-    }
-    startActivity(intent)
-}
-lower.contains("नया") || lower.contains("add") || lower.contains("सेव") || lower.contains("save") -> {
-    val digits = lower.filter { it.isDigit() }
-    if (digits.isNotEmpty()) {
-        statusText = "नया नंबर जोड़ने के लिए कॉन्टैक्ट खोल रहा हूँ: $digits"
-        addNewContact(number = digits)
-    } else {
-        statusText = "नया कॉन्टैक्ट जोड़ने की स्क्रीन खोल रहा हूँ..."
-        addNewContact(number = "")
-    }
-}
-private fun addNewContact(number: String) {
-    val intent = Intent(android.content.Intent.ACTION_INSERT).apply {
-        type = android.provider.ContactsContract.RawContacts.CONTENT_TYPE
-        if (number.isNotEmpty()) {
-            putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, number)
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JaraAssistantScreen(
+    statusText: String,
+    messages: List<ChatMessage>,
+    onMicClick: () -> Unit,
+    onQuickCommand: (String) -> Unit
+) {
+    Scaffold(
+        topBar = {
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shadowElevation = 4.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(Color.Magenta, Color.Blue))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.SmartToy, contentDescription = null, tint = Color.White)
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text("ZARA AI", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                        Text(statusText, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(messages, key = { it.id }) { msg ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (msg.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(text = "${msg.sender}: ${msg.text}", modifier = Modifier.padding(10.dp))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(onClick = { onQuickCommand("YouTube पर गाना") }, label = { Text("यूट्यूब गाना") })
+                AssistChip(onClick = { onQuickCommand("कॉल 9123456789") }, label = { Text("कॉल करें") })
+                AssistChip(onClick = { onQuickCommand("वीडियो कॉल 9123456789") }, label = { Text("वीडियो कॉल") })
+                AssistChip(onClick = { onQuickCommand("काटो") }, label = { Text("कॉल कट") })
+            }
+
+            Button(
+                onClick = onMicClick,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("बोलकर कमांड दें", fontWeight = FontWeight.Bold)
+            }
         }
     }
-    startActivity(intent)
 }
