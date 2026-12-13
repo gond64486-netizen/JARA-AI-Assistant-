@@ -174,3 +174,34 @@ lower.contains("वीडियो") || lower.contains("video") -> {
         statusText = "कृपया वीडियो कॉल के लिए नंबर बोलें"
     }
 }
+private fun endActiveCall() {
+    val hasPermission = ContextCompat.checkSelfPermission(
+        this,
+        Manifest.permission.ANSWER_PHONE_CALLS
+    ) == PackageManager.PERMISSION_GRANTED
+
+    if (!hasPermission) {
+        callPermissionLauncher.launch(Manifest.permission.ANSWER_PHONE_CALLS)
+        statusText = "कॉल कट करने के लिए अनुमति दें"
+        return
+    }
+
+    try {
+        val telecomManager = getSystemService(TELECOM_SERVICE) as? android.telecom.TelecomManager
+        val ended = telecomManager?.endCall() ?: false
+        statusText = if (ended) {
+            "कॉल कट कर दी गई"
+        } else {
+            "इस डिवाइस या Android वर्ज़न पर कॉल कट नहीं हो सकी"
+        }
+    } catch (e: SecurityException) {
+        statusText = "सुरक्षा अनुमति के कारण कॉल कट नहीं हो सकी"
+    }
+}
+
+private fun startVideoCall(number: String) {
+    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
+        putExtra("android.telecom.extra.START_CALL_WITH_VIDEO_STATE", 3) // 3 = BIDIRECTIONAL video
+    }
+    startActivity(intent)
+}
