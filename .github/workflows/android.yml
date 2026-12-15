@@ -43,9 +43,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gradle
 
-      - name: Build JARA AI Assistant
-        run: gradle assembleDebug
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
