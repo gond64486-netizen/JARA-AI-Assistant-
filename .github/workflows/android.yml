@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
@@ -12,6 +13,7 @@ permissions:
 
 jobs:
   build:
+    name: Build JARA AI Assistant APK
     runs-on: ubuntu-latest
 
     steps:
@@ -26,21 +28,34 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Install Android SDK Packages
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      - name: Check Android Module
+        run: |
+          if [ ! -f "App/build.gradle.kts" ]; then
+            echo "ERROR: App/build.gradle.kts not found"
+            exit 1
+          fi
+
       - name: Include Android Module
         run: |
           if ! grep -q 'include(":App")' settings.gradle.kts; then
             echo 'include(":App")' >> settings.gradle.kts
-      
+          fi
+
       - name: Build JARA AI Assistant
-        run: gradle :App:assembleDebug
+        run: gradle --no-daemon :App:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -48,4 +63,5 @@ jobs:
           name: JARA-AI-Assistant-APK
           path: App/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
           
