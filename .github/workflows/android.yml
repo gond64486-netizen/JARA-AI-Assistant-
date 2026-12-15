@@ -38,15 +38,14 @@ jobs:
         run: |
           if ! grep -q 'include(":App")' settings.gradle.kts; then
             echo 'include(":App")' >> settings.gradle.kts
-          fi
-
+      
       - name: Build JARA AI Assistant
-        run: gradle assembleDebug
+        run: gradle :App:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: JARA-AI-Assistant-APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: App/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           
