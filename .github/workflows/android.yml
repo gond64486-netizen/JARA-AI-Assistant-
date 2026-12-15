@@ -3,7 +3,8 @@ name: JARA AI Assistant APK Build
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -23,28 +24,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
-          
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-    o
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      - name: Include Android Module
+        run: |
+          if ! grep -q 'include(":App")' settings.gradle.kts; then
+            echo 'include(":App")' >> settings.gradle.kts
+          fi
+
       - name: Build JARA AI Assistant
         run: gradle assembleDebug
-  
-          sudo apt-get update
-          sudo apt-get install -y gradle
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: JARA-AI-Assistant-APK
           path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
           
