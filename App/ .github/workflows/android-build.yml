@@ -1,0 +1,48 @@
+name: JARA AI APK Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Project
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          if [ -f settings.gradle.kts ]; then
+            gradle assembleDebug
+          elif [ -f App/settings.gradle.kts ]; then
+            cd App
+            gradle assembleDebug
+          else
+            echo "Gradle settings file not found"
+            exit 1
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARA-AI-APK
+          path: '**/build/outputs/apk/debug/*.apk'
